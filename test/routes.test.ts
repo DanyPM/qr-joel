@@ -66,7 +66,9 @@ describe("static files", () => {
     "server.ts",
     "app.ts",
     "package.json",
-    "main.html",
+    "page.ts",
+    "assets/../app.ts",
+    "assets/%2e%2e/app.ts",
     "frame.png",
     "fontconfig.conf",
   ]) {
@@ -75,7 +77,12 @@ describe("static files", () => {
     });
   }
 
-  for (const file of ["src/output.css", "favicon-32x32.png"]) {
+  for (const file of [
+    "assets/page.css",
+    "assets/page.js",
+    "assets/tchap.svg",
+    "favicon-32x32.png",
+  ]) {
     test(`serves ${file}`, async () => {
       assert.equal((await fetch(`${base}/${file}`)).status, 200);
     });
@@ -163,35 +170,33 @@ describe("QR code dimensions", () => {
   });
 });
 
-describe("function tag page", () => {
-  test("shows the French label of the tag", async () => {
-    const res = await fetch(
-      base + "/?function_tag=cabinet_ministeriel&verify=false",
-    );
-    assert.equal(res.status, 200);
-    assert.match(await res.text(), /Cabinet ministériel/);
-  });
-});
-
 describe("organisation parameter", () => {
   for (const key of ["organisation_id", "organisation"]) {
     test(`validates ${key}`, async () => {
       const res = await fetch(base + `/?${key}=nope`);
       assert.equal(res.status, 400);
-      assert.match(await res.text(), /Wikidata id/);
+      assert.match(await res.text(), /Ce lien ne fonctionne pas/);
     });
   }
 });
 
-describe("landing page links", () => {
-  test("encode the bot command after the greeting", async () => {
-    const res = await fetch(base + "/?function_tag=ministre&verify=false");
-    assert.equal(res.status, 200);
-    const html = await res.text();
-    assert.match(
-      html,
-      /href="https:\/\/wa\.me\/33000000000\?text=Bonjour%20JOEL!%20RechercherF%20ministre"/,
-    );
-    assert.doesNotMatch(html, /\{(WHATSAPP|TELEGRAM|MATRIX|TCHAP)_LINK\}/);
+describe("error pages", () => {
+  test("are written in French for people, with a status for programs", async () => {
+    for (const [path, status, text] of [
+      ["/?name=Dupont", 400, "Ce lien ne fonctionne pas"],
+      ["/?name=Jean%20Dupont&function_tag=consul", 400, "Ce lien"],
+      ["/nowhere", 404, "Page introuvable"],
+    ] as const) {
+      const res = await fetch(base + path);
+      assert.equal(res.status, status);
+      assert.match(res.headers.get("content-type") ?? "", /text\/html/);
+      assert.ok((await res.text()).includes(text));
+    }
+  });
+
+  test("send a visitor without a follow to the main site", async () => {
+    const res = await fetch(base + "/", { redirect: "manual" });
+    assert.equal(res.status, 302);
+    assert.equal(res.headers.get("location"), "https://www.joel-officiel.fr");
   });
 });

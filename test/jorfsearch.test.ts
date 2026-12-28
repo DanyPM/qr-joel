@@ -7,6 +7,8 @@ import type { InternalAxiosRequestConfig } from "axios";
 
 process.env.NODE_ENV = "development";
 process.env.TELEGRAM_BOT_NAME ??= "joel_test_bot";
+process.env.WHATSAPP_BOT_PHONE_NUMBER ??= "33000000000";
+process.env.TCHAP_BOT_USERNAME ??= "joel:tchap.example";
 
 let calls: string[] = [];
 let answer: { status: number; data: unknown } = { status: 200, data: [] };
@@ -48,6 +50,59 @@ after(() => {
 
 beforeEach(() => {
   calls = [];
+});
+
+describe("follow pages", () => {
+  const pageOf = async (path: string) => {
+    const res = await fetch(base + path);
+    assert.equal(res.status, 200);
+    return res.text();
+  };
+
+  test("type the message where the app allows it", async () => {
+    answer = { status: 200, data: [{ prenom: "Zoé", nom: "D'Arc" }] };
+    const html = await pageOf("/?name=zo%C3%A9%20d'arc");
+    assert.match(html, /<h1>Zoé D'Arc<\/h1>/);
+    assert.match(html, /<code id="message">Rechercher Zoé D'Arc<\/code>/);
+    assert.ok(
+      html.includes(
+        'href="https://wa.me/33000000000?text=Bonjour%20JOEL!%20Rechercher%20Zo%C3%A9%20D&#39;Arc"',
+      ),
+    );
+    assert.ok(
+      html.includes(
+        'href="https://www.tchap.gouv.fr/#/user/@joel:tchap.example" target="_blank"',
+      ),
+    );
+  });
+
+  test("show the French label of a function", async () => {
+    answer = { status: 200, data: [{ prenom: "A", nom: "B" }] };
+    const html = await pageOf("/?function_tag=cabinet_ministeriel");
+    assert.match(html, /<h1>Cabinet ministériel<\/h1>/);
+    assert.match(html, />RechercherF cabinet_ministeriel</);
+  });
+
+  test("refuse a function that the bot does not know", async () => {
+    answer = { status: 200, data: [{ prenom: "A", nom: "B" }] };
+    const res = await fetch(`${base}/?function_tag=grade`);
+    assert.equal(res.status, 404);
+    assert.match(await res.text(), /href="\/whatsapp"/);
+  });
+
+  test("escape names that come from JORFSearch", async () => {
+    answer = { status: 200, data: [{ name: '<b>"R&D"</b>', id: "Q42" }] };
+    const html = await pageOf("/?organisation_id=q42");
+    assert.match(html, /<h1>&lt;b&gt;"R&amp;D"&lt;\/b&gt;<\/h1>/);
+    assert.doesNotMatch(html, /<b>/);
+  });
+
+  test("answer 404 for a person who is not cited", async () => {
+    answer = { status: 200, data: [] };
+    const res = await fetch(`${base}/?name=Personne%20Inconnue`);
+    assert.equal(res.status, 404);
+    assert.match(await res.text(), /Aucune publication trouvée/);
+  });
 });
 
 // The circuit breaker is shared by the whole file, so the outage test that
