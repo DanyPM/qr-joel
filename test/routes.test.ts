@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { after, before, describe } from "node:test";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
+import sharp from "sharp";
 
 process.env.NODE_ENV = "development";
 process.env.TELEGRAM_BOT_NAME ??= "joel_test_bot";
@@ -141,4 +142,61 @@ describe("JORFSearch redirects", () => {
     );
     assert.equal(isJORFSearchUrl("not a url"), false);
   });
+});
+
+describe("QR code dimensions", () => {
+  const widthOf = async (path: string) => {
+    const res = await fetch(base + path);
+    assert.equal(res.status, 200);
+    return (await sharp(Buffer.from(await res.arrayBuffer())).metadata()).width;
+  };
+  const unframed = "/qrcode?function_tag=ministre&verify=false&frame=false";
+
+  test("follows the requested size", async () => {
+    assert.equal(await widthOf(`${unframed}&size=300`), 300);
+  });
+
+  test("caps an oversized request", async () => {
+    assert.equal(await widthOf(`${unframed}&size=100000`), 1000);
+  });
+
+  test("keeps the framed QR code inside its frame", async () => {
+    const res = await fetch(
+      base + "/qrcode?function_tag=ministre&verify=false",
+    );
+    const { data, info } = await sharp(Buffer.from(await res.arrayBuffer()))
+      .greyscale()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    // The bottom-left finder pattern is a solid dark bar, 7 modules wide.
+    const isDark = (x: number, y: number) =>
+      data[(y * info.width + x) * info.channels] < 60;
+    const left = Math.round((info.width - 500) / 2);
+    const bottom = Math.round(info.height * 0.45) + 500;
+    let darkRows = 0;
+    for (let y = bottom - 60; y < bottom; y++)
+      if (isDark(left + 60, y)) darkRows++;
+    assert.ok(darkRows > 5);
+    assert.ok(bottom < info.height);
+  });
+});
+
+describe("function tag page", () => {
+  test("shows the French label of the tag", async () => {
+    const res = await fetch(
+      base + "/?function_tag=cabinet_ministeriel&verify=false",
+    );
+    assert.equal(res.status, 200);
+    assert.match(await res.text(), /Cabinet ministériel/);
+  });
+});
+
+describe("organisation parameter", () => {
+  for (const key of ["organisation_id", "organisation"]) {
+    test(`validates ${key}`, async () => {
+      const res = await fetch(base + `/?${key}=nope`);
+      assert.equal(res.status, 400);
+      assert.match(await res.text(), /Wikidata id/);
+    });
+  }
 });
