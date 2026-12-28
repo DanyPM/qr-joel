@@ -1,4 +1,5 @@
-import axios, { AxiosResponse, InternalAxiosRequestConfig } from "axios";
+import type { AxiosResponse, InternalAxiosRequestConfig } from "axios";
+import axios from "axios";
 import umami from "./umami.ts";
 
 // Extend the InternalAxiosRequestConfig with the res field
@@ -17,6 +18,19 @@ interface JORFSearchItem extends JORFSearchItemRaw {
   nom: string;
 }
 
+const JORFSEARCH_ORIGIN = "https://jorfsearch.steinertriples.ch";
+
+const jorfAxios = axios.create({
+  timeout: 10_000,
+  maxRedirects: 3,
+  maxContentLength: 20 * 1024 * 1024,
+});
+
+/** Whether a URL reported by a JORFSearch response still points to that site. */
+export function isJORFSearchUrl(url: string): boolean {
+  return URL.canParse(url) && new URL(url).origin === JORFSEARCH_ORIGIN;
+}
+
 type JORFSearchResponse = null | string | JORFSearchItemRaw[];
 
 type WikidataId = string;
@@ -26,10 +40,10 @@ export async function callJORFSearchPeople(
 ): Promise<JORFSearchItem[]> {
   try {
     umami.log({ event: "/jorfsearch-request-people" });
-    return await axios
+    return await jorfAxios
       .get<JORFSearchResponse>(
         encodeURI(
-          `https://jorfsearch.steinertriples.ch/name/${
+          `${JORFSEARCH_ORIGIN}/name/${
             cleanPeopleNameJORFURL(peopleName) // Cleaning the string reduces the number of calls to JORFSearch
           }?format=JSON`,
         ),
@@ -42,9 +56,12 @@ export async function callJORFSearchPeople(
 
         // If the peopleName had nom/prenom inverted or bad formatting:
         // we need to call JORFSearch again with the response url in the correct format
-        if (request.res?.responseUrl) {
+        if (
+          request.res?.responseUrl &&
+          isJORFSearchUrl(request.res.responseUrl)
+        ) {
           umami.log({ event: "/jorfsearch-request-people-formatted" });
-          return await axios
+          return await jorfAxios
             .get<JORFSearchResponse>(
               request.res.responseUrl.endsWith("?format=JSON")
                 ? request.res.responseUrl
@@ -71,10 +88,10 @@ export async function callJORFSearchTag(
 ): Promise<JORFSearchItem[]> {
   try {
     umami.log({ event: "/jorfsearch-request-tag" });
-    return await axios
+    return await jorfAxios
       .get<JORFSearchResponse>(
         encodeURI(
-          `https://jorfsearch.steinertriples.ch/tag/${tag}${
+          `${JORFSEARCH_ORIGIN}/tag/${tag}${
             tagValue !== undefined ? `="${tagValue}"` : ``
           }?format=JSON`,
         ),
@@ -111,10 +128,10 @@ export async function callJORFSearchOrganisationByWikidataId(
   wikidataId: WikidataId,
 ): Promise<{ name: string; id: WikidataId }[]> {
   try {
-    return await axios
+    return await jorfAxios
       .get<{ name: string; id: WikidataId }[]>(
         encodeURI(
-          `https://jorfsearch.steinertriples.ch/wikidata_id_to_name?ids[]=${wikidataId}`,
+          `${JORFSEARCH_ORIGIN}/wikidata_id_to_name?ids[]=${wikidataId}`,
         ),
       )
       .then((r) => {
