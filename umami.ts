@@ -50,4 +50,5 @@ export type UmamiEvent =
   | "/jorfsearch-request-people"
   | "/jorfsearch-request-people-formatted"
   | "/jorfsearch-request-tag"
-  | "/jorfsearch-request-organisation";
+  | "/jorfsearch-request-organisation"
+  | "/jorfsearch-error";
