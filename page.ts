@@ -1,4 +1,5 @@
 import { escapeHtmlAttr, escapeHtmlText } from "./escape.ts";
+import { pageStatistics } from "./umami.ts";
 
 export type FollowType = "people" | "function_tag" | "organisation";
 
@@ -75,6 +76,20 @@ const TEXTS: Record<FollowType, FollowTexts> = {
   },
 };
 
+/** Deferred scripts run in order: the filter exists before Umami needs it. */
+function statisticsScripts(): string {
+  if (!pageStatistics) return "";
+  const { origin, websiteId } = pageStatistics;
+  return `<script src="/assets/stats.js" defer></script>
+    <script
+      defer
+      src="${escapeHtmlAttr(origin)}/script.js"
+      data-website-id="${escapeHtmlAttr(websiteId)}"
+      data-exclude-search="true"
+      data-before-send="removePersonalData"
+    ></script>`;
+}
+
 function layout(title: string, head: string, main: string): string {
   return `<!doctype html>
 <html lang="fr">
@@ -87,11 +102,7 @@ function layout(title: string, head: string, main: string): string {
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
     <link rel="stylesheet" href="/assets/page.css" />
-    <script
-      async
-      src="https://umami.hellofabien.fr/script.js"
-      data-website-id="f3d05d5c-7f30-4898-b443-f592d8e2c242"
-    ></script>
+    ${statisticsScripts()}
   </head>
   <body>
     <header>

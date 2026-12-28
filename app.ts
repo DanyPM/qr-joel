@@ -9,7 +9,7 @@ import {
   callJORFSearchPeople,
   callJORFSearchTag,
 } from "./JORFSearch.utils.ts";
-import umami from "./umami.ts";
+import umami, { pageStatistics } from "./umami.ts";
 import fs from "fs/promises";
 import { ConcurrencyLimit } from "./concurrency.ts";
 import { functionTagLabel, isKnownFunctionTag } from "./functionTags.ts";
@@ -104,6 +104,10 @@ if (process.env.FONTCONFIG_FILE === undefined) {
   process.env.FONTCONFIG_FILE = FONTCONFIG_FILE_PATH;
 }
 
+const STATISTICS_SOURCES = ["'self'", pageStatistics?.origin ?? ""]
+  .join(" ")
+  .trim();
+
 app.disable("x-powered-by");
 
 app.use((_req, res, next) => {
@@ -114,8 +118,8 @@ app.use((_req, res, next) => {
       "form-action 'none'",
       "frame-ancestors 'none'",
       "object-src 'none'",
-      "script-src 'self' https://umami.hellofabien.fr",
-      "connect-src 'self' https://umami.hellofabien.fr",
+      `script-src ${STATISTICS_SOURCES}`,
+      `connect-src ${STATISTICS_SOURCES}`,
     ].join("; "),
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
