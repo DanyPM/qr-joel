@@ -200,3 +200,16 @@ describe("organisation parameter", () => {
     });
   }
 });
+
+describe("landing page links", () => {
+  test("encode the bot command after the greeting", async () => {
+    const res = await fetch(base + "/?function_tag=ministre&verify=false");
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    assert.match(
+      html,
+      /href="https:\/\/wa\.me\/33000000000\?text=Bonjour%20JOEL!%20RechercherF%20ministre"/,
+    );
+    assert.doesNotMatch(html, /\{(WHATSAPP|TELEGRAM|MATRIX|TCHAP)_LINK\}/);
+  });
+});
