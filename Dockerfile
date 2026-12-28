@@ -11,11 +11,6 @@ RUN npm run build
 
 FROM node:24-slim
 
-# sharp needs these native libs
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libvips-dev \
- && rm -rf /var/lib/apt/lists/*
-
 WORKDIR /app
 
 COPY package*.json ./
@@ -31,8 +26,19 @@ COPY --from=builder /app/favicon-16x16.png ./dist/favicon-16x16.png
 COPY --from=builder /app/favicon-32x32.png ./dist/favicon-32x32.png
 COPY --from=builder /app/src/output.css ./dist/src/output.css
 
+# Written at build time so the application never writes to its own directory:
+# app.ts skips the write when FONTCONFIG_FILE is set.
+ENV FONTCONFIG_FILE=/app/dist/fontconfig.conf
+RUN printf '%s\n' \
+      '<?xml version="1.0"?>' \
+      '<!DOCTYPE fontconfig SYSTEM "fonts.dtd">' \
+      '<fontconfig><dir>/app/dist</dir><cachedir>/tmp/fontconfig</cachedir></fontconfig>' \
+      > "$FONTCONFIG_FILE"
+
 ENV NODE_ENV=production
+
+USER node
 
 EXPOSE 3000
 
-CMD ["npm", "run", "start:prod"]
+CMD ["node", "dist/server.js"]
