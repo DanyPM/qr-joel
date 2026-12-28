@@ -1,5 +1,13 @@
 import axios from "axios";
 
+const { UMAMI_HOST, UMAMI_ID } = process.env;
+
+/** Umami settings for the script of the pages, absent when not configured. */
+export const pageStatistics =
+  UMAMI_HOST && UMAMI_ID
+    ? { origin: `https://${UMAMI_HOST}`, websiteId: UMAMI_ID }
+    : undefined;
+
 export const log = (args: { event: UmamiEvent; data?: object }) => {
   if (process.env.NODE_ENV === "development") {
     console.log("Umami event", args.event);
