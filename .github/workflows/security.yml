@@ -7,14 +7,14 @@ on:
       - "package.json"
       - "package-lock.json"
       - ".npmrc"
-      - ".github/workflows/dependency-security.yml"
+      - ".github/workflows/security.yml"
   push:
     branches: ["main"]
     paths:
       - "package.json"
       - "package-lock.json"
       - ".npmrc"
-      - ".github/workflows/dependency-security.yml"
+      - ".github/workflows/security.yml"
   schedule:
     # GitHub Actions cron uses UTC. 10:00 Paris time is 08:00 UTC in summer (CEST) and 09:00 UTC in winter (CET).
     - cron: "0 8 * * 1"
