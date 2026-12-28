@@ -1,9 +1,8 @@
 /**
  * JORFSearch function tags, with the French label shown to users.
  *
- * Mirrors the vocabulary maintained in the joel bot repository. Tags absent
- * from this table are still valid JORFSearch queries; they fall back to the
- * raw tag.
+ * Mirrors the vocabulary maintained in the joel bot repository. The bot
+ * refuses tags that are absent from this table.
  */
 export const FUNCTION_TAG_LABELS: Record<string, string> = {
   ambassadeur: "Ambassadeur",
@@ -68,6 +67,11 @@ export const FUNCTION_TAG_LABELS: Record<string, string> = {
   tribunal_proximite: "Tribunal de proximité",
   visa_grands_etablissements: "Visa grands établissements",
 };
+
+/** Whether the bot can follow this function tag. */
+export function isKnownFunctionTag(tag: string): boolean {
+  return Object.hasOwn(FUNCTION_TAG_LABELS, tag);
+}
 
 /** The French label for a function tag, or the tag itself when unknown. */
 export function functionTagLabel(tag: string): string {

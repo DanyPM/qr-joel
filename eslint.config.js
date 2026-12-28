@@ -9,7 +9,7 @@ import prettierConfig from "eslint-config-prettier";
 
 export default defineConfig(
   {
-    ignores: ["dist/**", "node_modules/**"],
+    ignores: ["assets/**", "dist/**", "node_modules/**"],
   },
   eslint.configs.recommended,
   tseslint.configs.strictTypeChecked,
