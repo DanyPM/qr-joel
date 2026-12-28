@@ -279,6 +279,9 @@ app.get("/qrcode", async (req, res) => {
       if (!isValidPersonName(name))
         return res.status(400).json({ error: INVALID_NAME_ERROR });
       followType = "people";
+      // A JOEL-branded image only ever shows a name JORFSearch knows; offline
+      // generation stays available in development.
+      if (!isDev) verifyOnJORFSearch = true;
     }
 
     // organisation
@@ -321,7 +324,7 @@ app.get("/qrcode", async (req, res) => {
             });
           prenomNom = `${JORFResult[0].prenom} ${JORFResult[0].nom}`;
         }
-        qr_url = `${APP_URL}?name=${prenomNom}`;
+        qr_url = `${APP_URL}?name=${encodeURIComponent(prenomNom)}`;
         followLabel = prenomNom;
         break;
       }
@@ -343,7 +346,7 @@ app.get("/qrcode", async (req, res) => {
             return res
               .status(400)
               .json({ error: "Too many results found on JORFSearch." });
-          qr_url = `${APP_URL}?organisation_id=${organisation_id}`;
+          qr_url = `${APP_URL}?organisation_id=${encodeURIComponent(organisation_id)}`;
           followLabel = JORFResult[0].name;
         }
         break;
@@ -357,7 +360,7 @@ app.get("/qrcode", async (req, res) => {
               .status(400)
               .json({ error: "No result found on JORFSearch." });
         }
-        qr_url = `${APP_URL}?function_tag=${function_tag}`;
+        qr_url = `${APP_URL}?function_tag=${encodeURIComponent(function_tag)}`;
         followLabel = functionTagLabel(function_tag);
         break;
       }
@@ -480,7 +483,7 @@ app.get("/", async (req, res) => {
             error: "No result found on JORFSearch for this person.",
           });
         followArg = `${JORFResult[0].prenom} ${JORFResult[0].nom}`;
-        qr_url = APP_URL_QR + "?name=" + followArg;
+        qr_url = APP_URL_QR + "?name=" + encodeURIComponent(followArg);
       }
       followLabel = followArg;
     }
@@ -517,7 +520,7 @@ app.get("/", async (req, res) => {
       }
       followType = "organisation";
 
-      qr_url = APP_URL_QR + "?organisation_id=" + followArg;
+      qr_url = APP_URL_QR + "?organisation_id=" + encodeURIComponent(followArg);
     }
 
     if (req.query.function_tag != undefined) {
@@ -537,7 +540,7 @@ app.get("/", async (req, res) => {
             .json({ error: "No result found on JORFSearch." });
       }
       followType = "function_tag";
-      qr_url = APP_URL_QR + "?function_tag=" + followArg;
+      qr_url = APP_URL_QR + "?function_tag=" + encodeURIComponent(followArg);
       followLabel = functionTagLabel(followArg);
     }
 
@@ -564,7 +567,7 @@ app.get("/", async (req, res) => {
           <div
               class="max-w-md mx-auto mt-5 sm:flex sm:justify-center md:mt-8"
           >
-          <img id="qrcode" class="qrcode" alt="QR code" src="${escapeHtmlAttr(encodeURI(qr_url + "&frame=false"))}" />
+          <img id="qrcode" class="qrcode" alt="QR code" src="${escapeHtmlAttr(qr_url + "&frame=false")}" />
               </div>`,
       );
     else content = content.replace("{QRCODE_BLOCK}", "");
@@ -573,24 +576,7 @@ app.get("/", async (req, res) => {
       return res.status(400).json({ error: "Follow label not found." });
 
     // Show the display name
-    content = fillMarker(
-      content,
-      "{FOLLOW_LABEL}",
-      escapeHtmlText(followLabel),
-    );
-
-    // Show the display name
     content = content.replace("{BASE_URL}", APP_URL);
-
-    content = fillMarker(
-      content,
-      "{PAGE_TITLE}",
-      escapeHtmlText(
-        followArg
-          ? fillMarker(PAGE_TITLE_WITH_NAME, "{NAME}", followLabel)
-          : PAGE_TITLE_DEFAULT,
-      ),
-    );
 
     let startCommand = null;
 
@@ -630,9 +616,7 @@ app.get("/", async (req, res) => {
     content = content.replace("{TCHAP_BLOCK}", hasTchap ? TCHAP_BLOCK : "");
 
     if (whatsappLinkBase) {
-      const whatsappLink = encodeURI(
-        `${whatsappLinkBase} ${smoothFlowCommand}`,
-      );
+      const whatsappLink = `${encodeURI(whatsappLinkBase)}${encodeURIComponent(` ${smoothFlowCommand}`)}`;
       content = fillMarker(
         content,
         "{WHATSAPP_LINK}",
@@ -641,9 +625,7 @@ app.get("/", async (req, res) => {
     }
 
     if (telegramLinkBase) {
-      const telegramLink = encodeURI(
-        `${telegramLinkBase} ${smoothFlowCommand}`,
-      );
+      const telegramLink = `${encodeURI(telegramLinkBase)}${encodeURIComponent(` ${smoothFlowCommand}`)}`;
       content = fillMarker(
         content,
         "{TELEGRAM_LINK}",
@@ -658,6 +640,23 @@ app.get("/", async (req, res) => {
     if (tchapLinkBase) {
       content = content.replace("{TCHAP_LINK}", tchapLinkBase);
     }
+
+    // Names from JORFSearch go in last, so no marker text inside them is
+    // ever replaced.
+    content = fillMarker(
+      content,
+      "{PAGE_TITLE}",
+      escapeHtmlText(
+        followArg
+          ? fillMarker(PAGE_TITLE_WITH_NAME, "{NAME}", followLabel)
+          : PAGE_TITLE_DEFAULT,
+      ),
+    );
+    content = fillMarker(
+      content,
+      "{FOLLOW_LABEL}",
+      escapeHtmlText(followLabel),
+    );
 
     res.type("html").send(content);
   } catch (err) {
@@ -750,7 +749,7 @@ async function generateQrWithLogo(
   } = {},
 ) {
   // 1) QR buffer
-  const qrBuffer = await QRCode.toBuffer(encodeURI(qr_url), {
+  const qrBuffer = await QRCode.toBuffer(qr_url, {
     errorCorrectionLevel: "H",
     type: "png",
     width: qrSize,
