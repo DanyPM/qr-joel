@@ -1,15 +1,10 @@
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
-import {
-  escapeHtmlAttr,
-  escapeHtmlText,
-  escapeXml,
-} from "../escape.ts";
+import { escapeHtmlAttr, escapeHtmlText, escapeXml } from "../escape.ts";
 
 describe("escapeXml", () => {
   test("encodes a bare ampersand", () => {
-    // A name containing "&" made the SVG overlay malformed and the request
-    // failed with a 500.
+    // A bare "&" makes an SVG document malformed.
     assert.equal(escapeXml("Jean & Dupont"), "Jean &amp; Dupont");
   });
 

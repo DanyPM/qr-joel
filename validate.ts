@@ -9,12 +9,12 @@ export const MAX_TAG_LENGTH = 64;
 const WIKIDATA_ID = /^Q[1-9][0-9]*$/;
 
 /**
- * Letters, marks, digits, space, hyphen, apostrophe and dot.
+ * Letters, marks, digits, space, hyphen, apostrophe, dot and parentheses.
  *
  * Marks (`\p{M}`) must be allowed because a name in NFD form carries its
  * diacritics as separate combining characters.
  */
-const NAME_ALLOWED = /^[\p{L}\p{M}\p{N} \-'’.]+$/u;
+const NAME_ALLOWED = /^[\p{L}\p{M}\p{N} \-'’.()]+$/u;
 
 /**
  * Read a boolean query parameter.
