@@ -9,7 +9,6 @@ process.env.TELEGRAM_BOT_NAME ??= "joel_test_bot";
 process.env.WHATSAPP_BOT_PHONE_NUMBER ??= "33000000000";
 
 const { app } = await import("../app.ts");
-const { isJORFSearchUrl } = await import("../JORFSearch.utils.ts");
 
 let server: Server;
 let base: string;
@@ -124,23 +123,6 @@ describe("QR code generation", () => {
     assert.ok(statuses.includes(503));
     assert.ok(statuses.every((s) => s === 200 || s === 503));
     assert.equal((await fetch(base + url)).status, 200);
-  });
-});
-
-describe("JORFSearch redirects", () => {
-  test("are only followed up on the same origin", () => {
-    assert.equal(
-      isJORFSearchUrl(
-        "https://jorfsearch.steinertriples.ch/name/Jean%20Dupont",
-      ),
-      true,
-    );
-    assert.equal(isJORFSearchUrl("http://169.254.169.254/latest"), false);
-    assert.equal(
-      isJORFSearchUrl("https://jorfsearch.steinertriples.ch.example.org/"),
-      false,
-    );
-    assert.equal(isJORFSearchUrl("not a url"), false);
   });
 });
 

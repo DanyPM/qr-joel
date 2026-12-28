@@ -13,6 +13,7 @@ import umami from "./umami.ts";
 import fs from "fs/promises";
 import { ConcurrencyLimit } from "./concurrency.ts";
 import { functionTagLabel } from "./functionTags.ts";
+import { UpstreamUnavailableError } from "./jorf/client.ts";
 import { fitLabel } from "./label.ts";
 import { escapeHtmlAttr, escapeHtmlText, escapeXml } from "./escape.ts";
 import {
@@ -448,6 +449,10 @@ app.get("/qrcode", async (req, res) => {
         break;
     }
   } catch (err) {
+    if (err instanceof UpstreamUnavailableError) {
+      sendUnavailable(res, err);
+      return;
+    }
     console.error("QR API error:", err);
     res.status(500).json({ error: "QR code generation failed." });
   } finally {
@@ -661,6 +666,10 @@ app.get("/", async (req, res) => {
 
     res.type("html").send(content);
   } catch (err) {
+    if (err instanceof UpstreamUnavailableError) {
+      sendUnavailable(res, err);
+      return;
+    }
     console.error("QR API error:", err);
     res.status(500).json({ error: "Page generation failed." });
   }
@@ -731,6 +740,18 @@ function organisationIdParam(query: express.Request["query"]) {
   return singleQueryValue(
     query.organisation_id ?? query.organisation,
   )?.toUpperCase();
+}
+
+function sendUnavailable(
+  res: express.Response,
+  err: UpstreamUnavailableError,
+): void {
+  console.error("JORFSearch unavailable:", err.message);
+  umami.log({ event: "/jorfsearch-error" });
+  res
+    .status(503)
+    .set("Retry-After", "60")
+    .json({ error: "JORFSearch is not responding. Try again in a minute." });
 }
 
 /** Replace a template marker, keeping `$` sequences in the value literal. */

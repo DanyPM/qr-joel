@@ -1,6 +1,7 @@
-import type { AxiosResponse, InternalAxiosRequestConfig } from "axios";
-import axios from "axios";
+import type { InternalAxiosRequestConfig } from "axios";
 import umami from "./umami.ts";
+import { isJorfUrl, JORF_ORIGIN, jorfGet } from "./jorf/client.ts";
+import { TtlCache } from "./jorf/cache.ts";
 
 // Extend the InternalAxiosRequestConfig with the res field
 interface CustomInternalAxiosRequestConfig extends InternalAxiosRequestConfig {
@@ -13,97 +14,84 @@ interface JORFSearchItemRaw {
   prenom?: string;
   nom?: string;
 }
-interface JORFSearchItem extends JORFSearchItemRaw {
+
+interface Person {
   prenom: string;
   nom: string;
 }
 
-const JORFSEARCH_ORIGIN = "https://jorfsearch.steinertriples.ch";
-
-const jorfAxios = axios.create({
-  timeout: 10_000,
-  maxRedirects: 3,
-  maxContentLength: 20 * 1024 * 1024,
-});
-
-/** Whether a URL reported by a JORFSearch response still points to that site. */
-export function isJORFSearchUrl(url: string): boolean {
-  return URL.canParse(url) && new URL(url).origin === JORFSEARCH_ORIGIN;
+interface Organisation {
+  name: string;
+  id: WikidataId;
 }
 
 type JORFSearchResponse = null | string | JORFSearchItemRaw[];
 
 type WikidataId = string;
 
+const HOUR = 60 * 60 * 1000;
+
+const CACHE_OPTIONS = {
+  ttlMs: 6 * HOUR,
+  staleMs: 7 * 24 * HOUR,
+  negativeTtlMs: HOUR,
+  maxEntries: 5_000,
+};
+
+const isEmptyList = (items: unknown[]): boolean => items.length === 0;
+
+const peopleCache = new TtlCache<Person[]>(CACHE_OPTIONS, isEmptyList);
+const tagCache = new TtlCache<Person[]>(CACHE_OPTIONS, isEmptyList);
+const organisationCache = new TtlCache<Organisation[]>(
+  CACHE_OPTIONS,
+  isEmptyList,
+);
+
+/**
+ * The first person cited under a name, or an empty list when there is none.
+ *
+ * Rejects with an UpstreamUnavailableError when JORFSearch cannot answer, as
+ * do the other lookups.
+ */
 export async function callJORFSearchPeople(
   peopleName: string,
-): Promise<JORFSearchItem[]> {
-  try {
+): Promise<Person[]> {
+  const cleaned = cleanPeopleNameJORFURL(peopleName);
+  if (cleaned.length === 0) return [];
+
+  return peopleCache.get(cleaned, async () => {
     umami.log({ event: "/jorfsearch-request-people" });
-    return await jorfAxios
-      .get<JORFSearchResponse>(
-        encodeURI(
-          `${JORFSEARCH_ORIGIN}/name/${
-            cleanPeopleNameJORFURL(peopleName) // Cleaning the string reduces the number of calls to JORFSearch
-          }?format=JSON`,
-        ),
-      )
-      .then(async (res1: AxiosResponse<JORFSearchResponse>) => {
-        if (res1.data === null) return []; // If an error occurred
-        if (typeof res1.data !== "string") return cleanJORFItems(res1.data); // If it worked
+    const res1 = await jorfGet<JORFSearchResponse>(
+      encodeURI(`${JORF_ORIGIN}/name/${cleaned}?format=JSON`),
+    );
+    if (res1 === null) return [];
+    if (typeof res1.data !== "string") return firstPerson(res1.data);
 
-        const request = res1.request as CustomInternalAxiosRequestConfig;
+    // A name with its parts inverted or badly formatted is redirected to a web
+    // page, whose address holds the correct name.
+    const request = res1.request as CustomInternalAxiosRequestConfig;
+    const responseUrl = request.res?.responseUrl;
+    if (responseUrl === undefined || !isJorfUrl(responseUrl)) return [];
 
-        // If the peopleName had nom/prenom inverted or bad formatting:
-        // we need to call JORFSearch again with the response url in the correct format
-        if (
-          request.res?.responseUrl &&
-          isJORFSearchUrl(request.res.responseUrl)
-        ) {
-          umami.log({ event: "/jorfsearch-request-people-formatted" });
-          return await jorfAxios
-            .get<JORFSearchResponse>(
-              request.res.responseUrl.endsWith("?format=JSON")
-                ? request.res.responseUrl
-                : `${request.res.responseUrl}?format=JSON`,
-            )
-            .then((res2: AxiosResponse<JORFSearchResponse>) => {
-              if (res2.data === null || typeof res2.data === "string") {
-                return [];
-              }
-              return cleanJORFItems(res2.data);
-            });
-        }
-        return [];
-      });
-  } catch (error) {
-    console.log(error);
-    return [];
-  }
+    umami.log({ event: "/jorfsearch-request-people-formatted" });
+    const res2 = await jorfGet<JORFSearchResponse>(
+      responseUrl.endsWith("?format=JSON")
+        ? responseUrl
+        : `${responseUrl}?format=JSON`,
+    );
+    return res2 === null ? [] : firstPerson(res2.data);
+  });
 }
 
-export async function callJORFSearchTag(
-  tag: string,
-  tagValue?: string,
-): Promise<JORFSearchItem[]> {
-  try {
+/** The first person cited for a function tag, or an empty list. */
+export async function callJORFSearchTag(tag: string): Promise<Person[]> {
+  return tagCache.get(tag, async () => {
     umami.log({ event: "/jorfsearch-request-tag" });
-    return await jorfAxios
-      .get<JORFSearchResponse>(
-        encodeURI(
-          `${JORFSEARCH_ORIGIN}/tag/${tag}${
-            tagValue !== undefined ? `="${tagValue}"` : ``
-          }?format=JSON`,
-        ),
-      )
-      .then((res) => {
-        if (res.data === null || typeof res.data === "string") return [];
-        return cleanJORFItems(res.data);
-      });
-  } catch (error) {
-    console.log(error);
-  }
-  return [];
+    const res = await jorfGet<JORFSearchResponse>(
+      encodeURI(`${JORF_ORIGIN}/tag/${tag}?format=JSON`),
+    );
+    return res === null ? [] : firstPerson(res.data);
+  });
 }
 
 export function cleanPeopleNameJORFURL(input: string): string {
@@ -126,26 +114,23 @@ export function cleanPeopleNameJORFURL(input: string): string {
 
 export async function callJORFSearchOrganisationByWikidataId(
   wikidataId: WikidataId,
-): Promise<{ name: string; id: WikidataId }[]> {
-  try {
+): Promise<Organisation[]> {
+  return organisationCache.get(wikidataId, async () => {
     umami.log({ event: "/jorfsearch-request-organisation" });
-    return await jorfAxios
-      .get<{ name: string; id: WikidataId }[]>(
-        encodeURI(`${JORFSEARCH_ORIGIN}/wikidata/contains?ids[]=${wikidataId}`),
-      )
-      .then((r) => {
-        return Array.isArray(r.data) ? r.data : [];
-      });
-  } catch (error) {
-    console.log(error);
-  }
-  return [];
+    const res = await jorfGet<Organisation[]>(
+      encodeURI(`${JORF_ORIGIN}/wikidata/contains?ids[]=${wikidataId}`),
+    );
+    return res !== null && Array.isArray(res.data) ? res.data : [];
+  });
 }
 
-function cleanJORFItems(raw_items: JORFSearchItemRaw[]): JORFSearchItem[] {
-  return raw_items.reduce((tab: JORFSearchItem[], raw_item) => {
-    if (raw_item.nom != undefined && raw_item.prenom != undefined)
-      tab.push(raw_item as JORFSearchItem);
-    return tab;
-  }, []);
+/**
+ * Tag answers list thousands of people, so only the part the pages use is kept
+ * in the cache.
+ */
+function firstPerson(data: JORFSearchResponse): Person[] {
+  if (!Array.isArray(data)) return [];
+  for (const { prenom, nom } of data)
+    if (prenom != undefined && nom != undefined) return [{ prenom, nom }];
+  return [];
 }
