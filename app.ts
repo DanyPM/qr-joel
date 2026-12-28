@@ -12,6 +12,8 @@ import {
 import umami from "./umami.ts";
 import fs from "fs/promises";
 import { ConcurrencyLimit } from "./concurrency.ts";
+import { functionTagLabel } from "./functionTags.ts";
+import { fitLabel } from "./label.ts";
 import { escapeHtmlAttr, escapeHtmlText, escapeXml } from "./escape.ts";
 import {
   isValidFunctionTag,
@@ -38,7 +40,7 @@ const devPort = 8080;
 
 export const PORT = isDev ? devPort : 3000;
 
-const HOME_WEBSITE_URL = "https://joel-officiel.fr";
+const HOME_WEBSITE_URL = "https://www.joel-officiel.fr";
 export const APP_URL = isDev
   ? `http://localhost:${String(PORT)}`
   : "https://links.joel-officiel.fr";
@@ -203,6 +205,7 @@ app.use((_req, res, next) => {
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Permissions-Policy": "geolocation=(), camera=(), microphone=()",
+    "X-Robots-Tag": "noindex",
   });
   next();
 });
@@ -225,9 +228,14 @@ for (const file of PUBLIC_FILES) {
 const MAX_CONCURRENT_QR = 4;
 const qrLimit = new ConcurrencyLimit(MAX_CONCURRENT_QR);
 
-const DEFAULT_QRCODE_SIZE = 500;
+const DEFAULT_QRCODE_SIZE = 600;
+const MIN_QRCODE_SIZE = 100;
+const MAX_QRCODE_SIZE = 1000;
+// Largest size that fits in the free area at the bottom of frame.png.
+const FRAMED_QRCODE_SIZE = 500;
 
-const FONT_SIZE = 40;
+const LABEL_HEIGHT = 120;
+const LABEL_SIDE_MARGIN = 32;
 const TEXT_COLOR = "#62676c"; // gris JOÉL
 
 const INVALID_NAME_ERROR =
@@ -242,8 +250,7 @@ app.get("/qrcode", async (req, res) => {
 
   try {
     // Output size
-    let qr_code_size = parseInt(req.query.size as string);
-    if (isNaN(qr_code_size)) qr_code_size = DEFAULT_QRCODE_SIZE;
+    const requestedSize = parseInt(singleQueryValue(req.query.size) ?? "", 10);
 
     let frameEnabled = true;
     if (req.query.frame != undefined && req.query.frame === "false")
@@ -252,7 +259,13 @@ app.get("/qrcode", async (req, res) => {
     if (req.query.size != undefined && frameEnabled)
       return res
         .status(400)
-        .json({ error: "Cannot use fixed size and frame at the same tile." });
+        .json({ error: "Cannot use fixed size and frame at the same time." });
+
+    const qr_code_size = frameEnabled
+      ? FRAMED_QRCODE_SIZE
+      : isNaN(requestedSize)
+        ? DEFAULT_QRCODE_SIZE
+        : Math.min(Math.max(requestedSize, MIN_QRCODE_SIZE), MAX_QRCODE_SIZE);
 
     // Verify on JORFSearch before generation
     let verifyOnJORFSearch = parseBooleanParam(req.query.verify, true);
@@ -269,9 +282,7 @@ app.get("/qrcode", async (req, res) => {
     }
 
     // organisation
-    const organisation_id = (
-      singleQueryValue(req.query.organisation_id) ?? ""
-    ).toUpperCase();
+    const organisation_id = organisationIdParam(req.query) ?? "";
     if (organisation_id.length > 0) {
       if (followType != undefined)
         return res.status(400).json({
@@ -332,7 +343,7 @@ app.get("/qrcode", async (req, res) => {
             return res
               .status(400)
               .json({ error: "Too many results found on JORFSearch." });
-          qr_url = `${APP_URL}?&organisation=${organisation_id}`;
+          qr_url = `${APP_URL}?organisation_id=${organisation_id}`;
           followLabel = JORFResult[0].name;
         }
         break;
@@ -346,9 +357,8 @@ app.get("/qrcode", async (req, res) => {
               .status(400)
               .json({ error: "No result found on JORFSearch." });
         }
-        qr_url = `${APP_URL}?&function_tag=${function_tag}`;
-        followLabel = function_tag;
-        // TODO: functionTag to label
+        qr_url = `${APP_URL}?function_tag=${function_tag}`;
+        followLabel = functionTagLabel(function_tag);
         break;
       }
     }
@@ -364,7 +374,9 @@ app.get("/qrcode", async (req, res) => {
         .set("Retry-After", "2")
         .json({ error: "Too many QR codes are being generated. Try again." });
 
-    const qrBuffer = await generateQrWithLogo(qr_url);
+    const qrBuffer = await generateQrWithLogo(qr_url, {
+      qrSize: qr_code_size,
+    });
 
     res.set("Content-Type", "image/png");
 
@@ -382,9 +394,10 @@ app.get("/qrcode", async (req, res) => {
     const top = Math.round(frameH * 0.45); // ~55 % de hauteur
 
     /* 4) overlay SVG pour le texte dynamique ------------------------------ */
+    const label = fitLabel(followLabel ?? "", frameW - 2 * LABEL_SIDE_MARGIN);
     const textSvg = `
-    <svg width="${String(frameW)}" height="${String(FONT_SIZE * 3)}"
-         viewBox="0 0 ${String(frameW)} ${String(FONT_SIZE * 3)}" xmlns="http://www.w3.org/2000/svg">
+    <svg width="${String(frameW)}" height="${String(LABEL_HEIGHT)}"
+         viewBox="0 0 ${String(frameW)} ${String(LABEL_HEIGHT)}" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <style>
           @font-face {
@@ -397,7 +410,7 @@ app.get("/qrcode", async (req, res) => {
           .label {
             font-family: '${FONT_FAMILY}', sans-serif;
             font-weight: 700;
-            font-size: ${String(FONT_SIZE)};
+            font-size: ${String(label.fontSize)};
             fill: ${TEXT_COLOR};
           }
         </style>
@@ -406,7 +419,7 @@ app.get("/qrcode", async (req, res) => {
       <text x="50%" y="70%" dominant-baseline="middle" text-anchor="middle" class="label" ${
         followLabel ? "" : 'style="display: none;"'
       }>
-        ${escapeXml(followLabel ?? "")}
+        ${escapeXml(label.text)}
       </text>
     </svg>`;
     const textBuffer = Buffer.from(textSvg);
@@ -472,10 +485,9 @@ app.get("/", async (req, res) => {
       followLabel = followArg;
     }
 
-    if (req.query.organisation_id != undefined) {
-      followArg = (
-        singleQueryValue(req.query.organisation_id) ?? ""
-      ).toUpperCase();
+    const organisation_id = organisationIdParam(req.query);
+    if (organisation_id != undefined) {
+      followArg = organisation_id;
       if (!isValidWikidataId(followArg))
         return res.status(400).json({ error: INVALID_ORGANISATION_ERROR });
       if (followType != undefined)
@@ -505,7 +517,7 @@ app.get("/", async (req, res) => {
       }
       followType = "organisation";
 
-      qr_url = APP_URL_QR + "?organisation=" + followArg;
+      qr_url = APP_URL_QR + "?organisation_id=" + followArg;
     }
 
     if (req.query.function_tag != undefined) {
@@ -526,7 +538,7 @@ app.get("/", async (req, res) => {
       }
       followType = "function_tag";
       qr_url = APP_URL_QR + "?function_tag=" + followArg;
-      // TODO: functionTag to label
+      followLabel = functionTagLabel(followArg);
     }
 
     // Hide the QR code if already on mobile
@@ -575,7 +587,7 @@ app.get("/", async (req, res) => {
       "{PAGE_TITLE}",
       escapeHtmlText(
         followArg
-          ? fillMarker(PAGE_TITLE_WITH_NAME, "{NAME}", followArg)
+          ? fillMarker(PAGE_TITLE_WITH_NAME, "{NAME}", followLabel)
           : PAGE_TITLE_DEFAULT,
       ),
     );
@@ -599,7 +611,7 @@ app.get("/", async (req, res) => {
 
       default:
         umami.log({ event: "/link-default" });
-        res.redirect(encodeURI("https://" + HOME_WEBSITE_URL));
+        res.redirect(HOME_WEBSITE_URL);
         return;
     }
 
@@ -709,6 +721,18 @@ app.get("/status", (req, res) => {
   res.type("text/plain").send("JOEL QR server is running.");
 });
 
+/**
+ * The organisation id of a request, in upper case.
+ *
+ * QR codes in circulation carry it as `organisation`, links as
+ * `organisation_id`.
+ */
+function organisationIdParam(query: express.Request["query"]) {
+  return singleQueryValue(
+    query.organisation_id ?? query.organisation,
+  )?.toUpperCase();
+}
+
 /** Replace a template marker, keeping `$` sequences in the value literal. */
 function fillMarker(template: string, marker: string, value: string): string {
   return template.replace(marker, () => value);
@@ -717,7 +741,7 @@ function fillMarker(template: string, marker: string, value: string): string {
 async function generateQrWithLogo(
   qr_url: string,
   {
-    qrSize = 600,
+    qrSize = DEFAULT_QRCODE_SIZE,
     margin = 1,
     dark = "#000000",
     light = "#ffffff",

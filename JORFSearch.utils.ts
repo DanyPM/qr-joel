@@ -128,14 +128,13 @@ export async function callJORFSearchOrganisationByWikidataId(
   wikidataId: WikidataId,
 ): Promise<{ name: string; id: WikidataId }[]> {
   try {
+    umami.log({ event: "/jorfsearch-request-organisation" });
     return await jorfAxios
       .get<{ name: string; id: WikidataId }[]>(
-        encodeURI(
-          `${JORFSEARCH_ORIGIN}/wikidata_id_to_name?ids[]=${wikidataId}`,
-        ),
+        encodeURI(`${JORFSEARCH_ORIGIN}/wikidata/contains?ids[]=${wikidataId}`),
       )
       .then((r) => {
-        return r.data;
+        return Array.isArray(r.data) ? r.data : [];
       });
   } catch (error) {
     console.log(error);
