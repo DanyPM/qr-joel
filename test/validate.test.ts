@@ -5,6 +5,7 @@ import {
   isValidPersonName,
   isValidWikidataId,
   parseBooleanParam,
+  signalContactLink,
 } from "../validate.ts";
 
 describe("parseBooleanParam", () => {
@@ -92,5 +93,29 @@ describe("isValidFunctionTag", () => {
     assert.equal(isValidFunctionTag("../etc/passwd"), false);
     assert.equal(isValidFunctionTag("ministre?x=1"), false);
     assert.equal(isValidFunctionTag(""), false);
+  });
+});
+
+describe("signalContactLink", () => {
+  test("accepts username and phone number links", () => {
+    for (const link of [
+      "https://signal.me/#eu/abc-DEF_123",
+      "https://signal.me/#p/+33700000000",
+    ])
+      assert.equal(signalContactLink(` ${link} `), link);
+  });
+
+  test("refuses anything else", () => {
+    for (const value of [
+      undefined,
+      "",
+      "joel.01",
+      "http://signal.me/#eu/abc",
+      "https://signal.me.example/#eu/abc",
+      "https://signal.me/#eu/",
+      "https://signal.me/#p/33700000000",
+      "https://signal.me/#eu/abc?text=Bonjour",
+    ])
+      assert.equal(signalContactLink(value), null);
   });
 });

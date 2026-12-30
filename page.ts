@@ -3,7 +3,7 @@ import { pageStatistics } from "./umami.ts";
 
 export type FollowType = "people" | "function_tag" | "organisation";
 
-export type AppName = "Tchap" | "WhatsApp" | "Telegram" | "Matrix";
+export type AppName = "Tchap" | "WhatsApp" | "Signal" | "Telegram" | "Matrix";
 
 export interface AppLink {
   name: AppName;
@@ -37,6 +37,8 @@ const INTRO =
 const FOLLOW_BUTTON = "<strong>🔎&nbsp;Suivre</strong>";
 const REACTION_HINT =
   "Sur Tchap et Matrix, ce choix s'affiche en réaction sous le message.";
+const POLL_HINT =
+  "Sur Signal, il s'affiche dans un sondage&nbsp;: votez pour lui.";
 
 interface FollowTexts {
   kind: string;
@@ -45,6 +47,8 @@ interface FollowTexts {
   messageNote?: string;
   lastTitle: string;
   lastText: string;
+  /** Whether the visitor has to pick an option in the reply of the bot. */
+  hasChoice?: boolean;
   note?: string;
 }
 
@@ -54,7 +58,8 @@ const TEXTS: Record<FollowType, FollowTexts> = {
     lead: `${INTRO} Il vous écrit si cette personne y est citée&nbsp;: nomination, promotion, départ, décoration…`,
     summary: `Envoyez le message proposé, puis touchez ${FOLLOW_BUTTON} dans la réponse de JOEL.`,
     lastTitle: "Touchez «&nbsp;Suivre&nbsp;»",
-    lastText: `JOEL se présente, puis affiche les dernières publications à ce nom. Si c'est la bonne personne, touchez ${FOLLOW_BUTTON}. Sans cela, vous ne recevrez pas d'alerte. ${REACTION_HINT}`,
+    lastText: `JOEL se présente, puis affiche les dernières publications à ce nom. Si c'est la bonne personne, touchez ${FOLLOW_BUTTON}. Sans cela, vous ne recevrez pas d'alerte.`,
+    hasChoice: true,
     note: "Si une autre personne porte le même nom, vous recevrez aussi ses alertes.",
   },
   organisation: {
@@ -64,7 +69,8 @@ const TEXTS: Record<FollowType, FollowTexts> = {
     messageNote:
       "Le code qui commence par Q désigne cette organisation&nbsp;: gardez-le tel quel.",
     lastTitle: "Touchez «&nbsp;Suivre&nbsp;»",
-    lastText: `JOEL se présente, puis affiche l'organisation. Touchez ${FOLLOW_BUTTON}. Sans cela, vous ne recevrez pas d'alerte. ${REACTION_HINT}`,
+    lastText: `JOEL se présente, puis affiche l'organisation. Touchez ${FOLLOW_BUTTON}. Sans cela, vous ne recevrez pas d'alerte.`,
+    hasChoice: true,
   },
   function_tag: {
     kind: "Suivre une fonction au Journal officiel",
@@ -154,6 +160,10 @@ function appItem({ name, url, prefilled }: AppLink): string {
 
 export function renderFollowPage(page: FollowPage): string {
   const texts = TEXTS[page.type];
+  const hasSignal = page.apps.some(({ name }) => name === "Signal");
+  const choiceHint = hasSignal
+    ? `${REACTION_HINT} ${POLL_HINT}`
+    : REACTION_HINT;
   const title = `Suivre ${page.label} avec JOEL`;
   const description =
     "Recevez gratuitement une alerte dans votre messagerie quand une nomination, une promotion ou un départ paraît au Journal officiel.";
@@ -190,14 +200,14 @@ ${page.apps.map(appItem).join("\n")}
             </div>
             <p>
               Sur WhatsApp et Telegram, il est déjà écrit, après «&nbsp;Bonjour
-              JOEL!&nbsp;»&nbsp;: envoyez-le sans le modifier. Sur Tchap et Matrix,
-              démarrez une conversation avec JOEL, puis collez-le.
+              JOEL!&nbsp;»&nbsp;: envoyez-le sans le modifier. Sur ${hasSignal ? "Signal, " : ""}Tchap
+              et Matrix, démarrez une conversation avec JOEL, puis collez-le.
             </p>
             ${texts.messageNote ? `<p>${texts.messageNote}</p>` : ""}
           </li>
           <li>
             <h2>${texts.lastTitle}</h2>
-            <p>${texts.lastText}</p>
+            <p>${texts.lastText}${texts.hasChoice ? ` ${choiceHint}` : ""}</p>
           </li>
         </ol>
         <aside class="scan">
