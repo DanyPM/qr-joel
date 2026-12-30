@@ -116,7 +116,6 @@ p {
   gap: 0.75rem;
   min-height: 60px;
   padding: 0.5rem 0.9rem;
-  overflow-wrap: break-word;
   border: 1px solid #9ca3af;
   border-radius: 0.5rem;
   background: #fff;
@@ -216,12 +215,12 @@ main,
 .steps li {
   container-type: inline-size;
 }
-/* Very large text on a phone: the icon goes above the name. */
 @media (max-width: 15em) {
   .steps > li {
     padding: 0.75rem;
   }
 }
+/* Very large text on a phone: the icon goes above the name. */
 @container (max-width: 13rem) {
   .apps a {
     flex-direction: column;
@@ -246,6 +245,8 @@ main,
     grid-template-columns: minmax(0, 1fr) 16rem;
     align-items: start;
   }
+}
+@media (min-width: 800px) {
   .scan {
     display: block;
   }
