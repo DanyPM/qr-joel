@@ -7,6 +7,7 @@
   box-sizing: border-box;
 }
 body {
+  overflow-wrap: break-word;
   margin: 0;
   background: #f9fafb;
   color: #374151;
@@ -71,6 +72,7 @@ p {
   font-size: 1.125rem;
 }
 .columns {
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: 1.5rem;
 }
@@ -113,8 +115,8 @@ p {
   align-items: center;
   gap: 0.75rem;
   min-height: 60px;
-  overflow-wrap: anywhere;
   padding: 0.5rem 0.9rem;
+  overflow-wrap: break-word;
   border: 1px solid #9ca3af;
   border-radius: 0.5rem;
   background: #fff;
@@ -125,6 +127,12 @@ p {
 }
 .apps a:hover {
   border-color: #2563eb;
+}
+.apps img {
+  flex: none;
+}
+.apps span {
+  min-width: 0;
 }
 .apps small {
   display: block;
@@ -204,7 +212,26 @@ footer a {
   padding: 0.75rem 0;
   color: #4b5563;
 }
-@media (min-width: 540px) {
+main,
+.steps li {
+  container-type: inline-size;
+}
+/* Very large text on a phone: the icon goes above the name. */
+@media (max-width: 15em) {
+  .steps > li {
+    padding: 0.75rem;
+  }
+}
+@container (max-width: 13rem) {
+  .apps a {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0.25rem;
+    padding-inline: 0.5rem;
+  }
+}
+@container (min-width: 27rem) {
   .apps {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -214,7 +241,7 @@ footer a {
     width: calc(50% - 0.375rem);
   }
 }
-@media (min-width: 800px) {
+@media (min-width: 50em) {
   .columns {
     grid-template-columns: minmax(0, 1fr) 16rem;
     align-items: start;
