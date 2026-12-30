@@ -51,22 +51,22 @@ export const APP_URL = isDev
 const whatsappLinkBase = WHATSAPP_BOT_PHONE_NUMBER
   ? `https://wa.me/${WHATSAPP_BOT_PHONE_NUMBER}?text=Bonjour JOEL!`
   : null;
-const hasWhatsapp = WHATSAPP_BOT_PHONE_NUMBER != null;
+const hasWhatsapp = whatsappLinkBase != null;
 
 const telegramLinkBase = TELEGRAM_BOT_NAME
   ? `https://t.me/${TELEGRAM_BOT_NAME}?text=Bonjour JOEL!`
   : null;
-const hasTelegram = TELEGRAM_BOT_NAME != null;
+const hasTelegram = telegramLinkBase != null;
 
 const matrixLinkBase = MATRIX_BOT_USERNAME
   ? `https://matrix.to/#/@${MATRIX_BOT_USERNAME}`
   : null;
-const hasMatrix = MATRIX_BOT_USERNAME != null;
+const hasMatrix = matrixLinkBase != null;
 
 const tchapLinkBase = TCHAP_BOT_USERNAME
   ? `https://www.tchap.gouv.fr/#/user/@${TCHAP_BOT_USERNAME}`
   : null;
-const hasTchap = TCHAP_BOT_USERNAME != null;
+const hasTchap = tchapLinkBase != null;
 
 const signalLinkBase = signalContactLink(SIGNAL_CONTACT_LINK);
 const hasSignal = signalLinkBase != null;
