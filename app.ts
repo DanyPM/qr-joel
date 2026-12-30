@@ -71,7 +71,9 @@ const hasTchap = tchapLinkBase != null;
 const signalLinkBase = signalContactLink(SIGNAL_CONTACT_LINK);
 const hasSignal = signalLinkBase != null;
 if (SIGNAL_CONTACT_LINK && !hasSignal)
-  console.error("SIGNAL_CONTACT_LINK is not a signal.me link: Signal is off");
+  console.error(
+    "SIGNAL_CONTACT_LINK is not a valid Signal contact link: Signal is off",
+  );
 
 if (!hasTelegram && !hasWhatsapp && !hasMatrix && !hasTchap && !hasSignal) {
   throw new Error(
