@@ -7,6 +7,7 @@ import sharp from "sharp";
 process.env.NODE_ENV = "development";
 process.env.TELEGRAM_BOT_NAME ??= "joel_test_bot";
 process.env.WHATSAPP_BOT_PHONE_NUMBER ??= "33000000000";
+process.env.SIGNAL_CONTACT_LINK = "https://signal.example/#eu/abc";
 
 const { app } = await import("../app.ts");
 
@@ -81,6 +82,7 @@ describe("static files", () => {
     "assets/page.css",
     "assets/page.js",
     "assets/tchap.svg",
+    "assets/signal.svg",
     "favicon-32x32.png",
   ]) {
     test(`serves ${file}`, async () => {
@@ -178,6 +180,19 @@ describe("organisation parameter", () => {
       assert.match(await res.text(), /Ce lien ne fonctionne pas/);
     });
   }
+});
+
+describe("Signal with an invalid contact link", () => {
+  test("is not offered", async () => {
+    const html = await (await fetch(base + "/nowhere")).text();
+    assert.match(html, /href="\/whatsapp"/);
+    assert.doesNotMatch(html, /href="\/signal"/);
+  });
+
+  test("redirects to the main site", async () => {
+    const res = await fetch(base + "/signal", { redirect: "manual" });
+    assert.equal(res.headers.get("location"), "https://www.joel-officiel.fr");
+  });
 });
 
 describe("error pages", () => {

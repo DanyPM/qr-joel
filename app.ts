@@ -23,6 +23,7 @@ import {
   isValidPersonName,
   isValidWikidataId,
   parseBooleanParam,
+  signalContactLink,
   singleQueryValue,
 } from "./validate.ts";
 
@@ -33,6 +34,7 @@ const {
   WHATSAPP_BOT_PHONE_NUMBER,
   MATRIX_BOT_USERNAME,
   TCHAP_BOT_USERNAME,
+  SIGNAL_CONTACT_LINK,
 } = process.env;
 
 const isDev = process.env.NODE_ENV === "development";
@@ -49,30 +51,33 @@ export const APP_URL = isDev
 const whatsappLinkBase = WHATSAPP_BOT_PHONE_NUMBER
   ? `https://wa.me/${WHATSAPP_BOT_PHONE_NUMBER}?text=Bonjour JOEL!`
   : null;
-const hasWhatsapp = WHATSAPP_BOT_PHONE_NUMBER != null;
+const hasWhatsapp = whatsappLinkBase != null;
 
 const telegramLinkBase = TELEGRAM_BOT_NAME
   ? `https://t.me/${TELEGRAM_BOT_NAME}?text=Bonjour JOEL!`
   : null;
-const hasTelegram = TELEGRAM_BOT_NAME != null;
+const hasTelegram = telegramLinkBase != null;
 
 const matrixLinkBase = MATRIX_BOT_USERNAME
   ? `https://matrix.to/#/@${MATRIX_BOT_USERNAME}`
   : null;
-const hasMatrix = MATRIX_BOT_USERNAME != null;
+const hasMatrix = matrixLinkBase != null;
 
 const tchapLinkBase = TCHAP_BOT_USERNAME
   ? `https://www.tchap.gouv.fr/#/user/@${TCHAP_BOT_USERNAME}`
   : null;
-const hasTchap = TCHAP_BOT_USERNAME != null;
+const hasTchap = tchapLinkBase != null;
 
-const signalLinkBase = null;
-const hasSignal = false;
+const signalLinkBase = signalContactLink(SIGNAL_CONTACT_LINK);
+const hasSignal = signalLinkBase != null;
+if (SIGNAL_CONTACT_LINK && !hasSignal)
+  console.error(
+    "SIGNAL_CONTACT_LINK is not a valid Signal contact link: Signal is off",
+  );
 
-// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
 if (!hasTelegram && !hasWhatsapp && !hasMatrix && !hasTchap && !hasSignal) {
   throw new Error(
-    "Missing messenger configuration. Set TELEGRAM_BOT_NAME, WHATSAPP_PHONE_NUMBER, MATRIX_BOT_USERNAME or TCHAP_BOT_USERNAME environment variables.",
+    "Missing messenger configuration. Set TELEGRAM_BOT_NAME, WHATSAPP_BOT_PHONE_NUMBER, SIGNAL_CONTACT_LINK, MATRIX_BOT_USERNAME or TCHAP_BOT_USERNAME environment variables.",
   );
 }
 
@@ -456,6 +461,8 @@ function appLinks(message: string): AppLink[] {
       url: encodeURI(whatsappLinkBase) + typed,
       prefilled: true,
     });
+  if (signalLinkBase)
+    links.push({ name: "Signal", url: signalLinkBase, prefilled: false });
   if (telegramLinkBase)
     links.push({
       name: "Telegram",
@@ -606,13 +613,12 @@ app.get("/telegram", (req, res) => {
 
 app.get("/signal", (req, res) => {
   umami.log({ event: "/link-signal" });
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
   if (signalLinkBase == null) {
-    console.log("Missing signalLinkBase:");
+    console.log("Missing signalLinkBase");
     res.redirect(HOME_WEBSITE_URL);
     return;
   }
-  res.redirect(encodeURI(signalLinkBase));
+  res.redirect(signalLinkBase);
 });
 
 app.get("/status", (req, res) => {

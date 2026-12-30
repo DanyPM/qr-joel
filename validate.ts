@@ -67,3 +67,14 @@ export function singleQueryValue(raw: unknown): string | undefined {
   if (Array.isArray(raw) && typeof raw[0] === "string") return raw[0];
   return undefined;
 }
+
+/**
+ * Link that opens a Signal conversation: by username (`#eu/`) or by phone
+ * number (`#p/`). Signal documents no way to add a message to it.
+ */
+export function signalContactLink(value: string | undefined): string | null {
+  const link = value?.trim() ?? "";
+  return /^https:\/\/signal\.me\/#(eu\/[\w-]+={0,2}|p\/\+\d{6,15})$/.test(link)
+    ? link
+    : null;
+}

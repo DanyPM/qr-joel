@@ -9,6 +9,7 @@ process.env.NODE_ENV = "development";
 process.env.TELEGRAM_BOT_NAME ??= "joel_test_bot";
 process.env.WHATSAPP_BOT_PHONE_NUMBER ??= "33000000000";
 process.env.TCHAP_BOT_USERNAME ??= "joel:tchap.example";
+process.env.SIGNAL_CONTACT_LINK = "https://signal.me/#eu/abc-DEF_123";
 
 let calls: string[] = [];
 let answer: { status: number; data: unknown } = { status: 200, data: [] };
@@ -73,6 +74,23 @@ describe("follow pages", () => {
       html.includes(
         'href="https://www.tchap.gouv.fr/#/user/@joel:tchap.example" target="_blank"',
       ),
+    );
+  });
+
+  test("open Signal without the message", async () => {
+    answer = { status: 200, data: [{ prenom: "Jean", nom: "Dupont" }] };
+    const html = await pageOf("/?name=Jean%20Dupont");
+    assert.match(
+      html,
+      /href="https:\/\/signal\.me\/#eu\/abc-DEF_123" target="_blank" rel="noopener" data-copy/,
+    );
+    assert.match(html, /Sur Signal, Tchap\s+et Matrix/);
+    assert.match(html, /dans un sondage/);
+    const res = await fetch(`${base}/signal`, { redirect: "manual" });
+    assert.equal(res.status, 302);
+    assert.equal(
+      res.headers.get("location"),
+      "https://signal.me/#eu/abc-DEF_123",
     );
   });
 
